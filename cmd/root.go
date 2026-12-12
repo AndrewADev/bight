@@ -10,6 +10,6 @@ func Root() *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.PersistentFlags().StringVar(&configPath, "config", "", "Path to config file (default: .bight.yml)")
-	root.AddCommand(installCmd(), uninstallCmd(), postCheckoutCmd(), runCmd(), doctorCmd())
+	root.AddCommand(installCmd(), uninstallCmd(), postCheckoutCmd(), runCmd(), doctorCmd(), importCmd(), exportCmd())
 	return root
 }
