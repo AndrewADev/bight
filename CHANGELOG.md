@@ -1,4 +1,35 @@
 # Changelog
+## v0.5.4 - 2026-12-12
+
+### Bug Fixes
+
+- Migrate to go.yaml.in/yaml/v4 (#59)
+- Preserve existing post-checkout hooks (#35)
+- Single-quote binary path in hook (#35)
+- Don't show detached HEAD notice on every rebase (#68)
+
+### Documentation
+
+- Describe scenario runs on other git versions (#66)
+
+### Miscellaneous
+
+- Update module go.yaml.in/yaml/v3 to v4 (#56)
+- Update module golang.org/x/text to v0.45.0 (#57)
+- Rewrite import paths on major Go updates (#59)
+- Add feature request template (#63)
+- Validate version format in release tasks (#67)
+
+### Refactor
+
+- Render hook from embedded template (#35)
+
+### Testing
+
+- Add scenario suite that runs real git (#65)
+- Drop fixture tests covered by git scenarios (#65)
+- Select the git binary for scenarios (#66)
+
 ## v0.5.3 - 2026-11-14
 
 ### Bug Fixes
