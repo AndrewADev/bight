@@ -1,4 +1,4 @@
-# The detached checkouts of git bisect leave .env unchanged.
+# The detached checkouts of git bisect leave .env unchanged and print nothing.
 exec git init repo
 cd repo
 exec git commit --allow-empty -m one
@@ -9,7 +9,7 @@ exec git checkout -b feat-login
 cp .env $WORK/env.before
 
 exec git bisect start HEAD HEAD~2
-stderr 'bight: detached HEAD; leaving env files unchanged'
+! stderr 'bight:'
 cmp .env $WORK/env.before
 
 exec git bisect reset

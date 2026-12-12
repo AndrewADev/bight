@@ -33,20 +33,38 @@ func shouldCopy(ef config.EnvFile, existedBefore bool) bool {
 	return !existedBefore || ef.Copy.Overwrite
 }
 
-// hasCheckoutActions reports whether any env file in cfg has a copy source
-// or a var patched on checkout.
-func hasCheckoutActions(cfg *config.Config) bool {
+// unseededEnvFile is an env file with a copy source that does not exist on
+// disk. sourceErr is non-nil when the copy source cannot be resolved or read.
+type unseededEnvFile struct {
+	path      string
+	sourceErr error
+}
+
+// unseededEnvFiles returns the env files in cfg that have a copy source and
+// do not exist on disk, with any error resolving or reading each copy source. mainRoot is the
+// base for relative copy sources. It returns an error when an env file cannot
+// be checked for a reason other than not existing.
+func unseededEnvFiles(cfg *config.Config, mainRoot string) ([]unseededEnvFile, error) {
+	homeDir, _ := os.UserHomeDir()
+	var files []unseededEnvFile
 	for _, ef := range cfg.EnvFiles {
-		if ef.Copy != nil {
-			return true
+		if ef.Copy == nil {
+			continue
 		}
-		for _, v := range ef.Vars {
-			if v.On == triggerCheckout {
-				return true
-			}
+		_, err := os.Stat(ef.Path)
+		if err == nil {
+			continue
 		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		src, err := bcopy.ResolveSource(ef.Copy.Source, mainRoot, homeDir)
+		if err == nil {
+			err = bcopy.CheckSource(src)
+		}
+		files = append(files, unseededEnvFile{path: ef.Path, sourceErr: err})
 	}
-	return false
+	return files, nil
 }
 
 func dryRunEnvFiles(cfg *config.Config, branch string) []dryRunResult {
@@ -83,7 +101,7 @@ func patchEnvFiles(cfg *config.Config, branch, mainRoot string) error {
 		_, statErr := os.Stat(ef.Path)
 		existedBefore := statErr == nil
 		if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
-			return fmt.Errorf("stat %s: %w", ef.Path, statErr)
+			return statErr
 		}
 
 		willCopy := shouldCopy(ef, existedBefore)

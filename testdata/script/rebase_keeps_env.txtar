@@ -1,4 +1,5 @@
-# A rebase ends with .env holding the values from before the rebase.
+# A rebase ends with .env holding the values from before the rebase and
+# prints nothing from bight.
 exec git init repo
 cd repo
 exec git commit --allow-empty -m init
@@ -14,14 +15,18 @@ grep '^DB_NAME="app_feat-login"$' .env
 cp .env $WORK/env.before
 
 exec git rebase base
+! stderr 'bight:'
 exec git symbolic-ref --short HEAD
 stdout '^feat-login$'
 cmp .env $WORK/env.before
 
+-- repo/.env.seed --
+DB_NAME=app_seed
 -- repo/.bight.yml --
 project: app
 env_files:
   - path: .env
+    copy: .env.seed
     vars:
       - name: DB_NAME
         strategy: template

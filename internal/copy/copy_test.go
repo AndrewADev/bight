@@ -1,6 +1,7 @@
 package copy
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -135,5 +136,32 @@ func TestResolveSource_Empty(t *testing.T) {
 	_, err := ResolveSource("", "/base", "/home/u")
 	if err == nil {
 		t.Fatal("expected error for empty source")
+	}
+}
+
+func TestCheckSource(t *testing.T) {
+	dir := t.TempDir()
+	readable := filepath.Join(dir, "seed.env")
+	if err := os.WriteFile(readable, []byte("A=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSource(readable); err != nil {
+		t.Errorf("readable file: %v", err)
+	}
+	if err := CheckSource(dir); err == nil {
+		t.Error("directory: expected an error")
+	}
+	if err := CheckSource(filepath.Join(dir, "missing.env")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing file: error = %v, want not exist", err)
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores file permissions")
+	}
+	locked := filepath.Join(dir, "locked.env")
+	if err := os.WriteFile(locked, []byte("A=1\n"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSource(locked); !errors.Is(err, os.ErrPermission) {
+		t.Errorf("unreadable file: error = %v, want permission error", err)
 	}
 }

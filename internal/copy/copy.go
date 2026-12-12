@@ -65,6 +65,24 @@ func File(src, dst string) error {
 	return nil
 }
 
+// CheckSource reports whether src can be opened for reading as a regular
+// file, as File requires.
+func CheckSource(src string) error {
+	f, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("copy source %s is not a regular file", src)
+	}
+	return nil
+}
+
 // ResolveSource turns a user-provided source path into an absolute path.
 // Absolute paths are returned as-is (after Clean), `~`-prefixed paths are
 // expanded against homeDir, and everything else is resolved relative to
