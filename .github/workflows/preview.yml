@@ -1,4 +1,5 @@
 name: Preview
+run-name: "Preview PR #${{ inputs.pr }}${{ inputs.title && format(': {0}', inputs.title) || '' }}"
 
 on:
   workflow_dispatch:
@@ -6,6 +7,10 @@ on:
       pr:
         description: PR number to build a preview for (e.g. 42)
         required: true
+        type: string
+      title:
+        description: PR title, shown in the run name (optional; `task preview-build` fills it in)
+        required: false
         type: string
 
 permissions:
@@ -16,8 +21,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  resolve:
+    name: Resolve PR head
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.head.outputs.sha }}
+      short_sha: ${{ steps.head.outputs.short_sha }}
+    steps:
+      - name: Resolve head commit
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          if ! [[ "$PR" =~ ^[0-9]+$ ]]; then
+            echo "::error::PR must be a number, got '${PR}'"
+            exit 1
+          fi
+          sha=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq .head.sha)
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${sha:0:7}" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: resolve
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -36,7 +63,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: refs/pull/${{ inputs.pr }}/head
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
 
       - uses: actions/setup-go@v7
         with:
@@ -48,11 +76,11 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           PR: ${{ inputs.pr }}
+          SHORT_SHA: ${{ needs.resolve.outputs.short_sha }}
         run: |
           ext=""
           [ "$GOOS" = "windows" ] && ext=".exe"
-          short_sha=$(git rev-parse --short HEAD)
-          version="v0.0.0-preview-pr${PR}-${short_sha}"
+          version="v0.0.0-preview-pr${PR}-${SHORT_SHA}"
           go build \
             -ldflags="-X 'github.com/AndrewADev/bight/cmd.ldVersion=${version}'" \
             -o "bight-${GOOS}-${GOARCH}${ext}" .
@@ -78,7 +106,7 @@ jobs:
       - name: Generate checksums
         run: |
           cd dist
-          sha256sum * > checksums.txt
+          sha256sum -- * > checksums.txt
 
       - uses: actions/upload-artifact@v7
         with:
@@ -86,3 +114,56 @@ jobs:
           path: dist/checksums.txt
           retention-days: 14
           if-no-files-found: error
+
+  comment:
+    name: Comment on PR
+    needs: [resolve, checksums]
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Create or update preview comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ needs.resolve.outputs.sha }}
+          SHORT_SHA: ${{ needs.resolve.outputs.short_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker="<!-- bight-preview -->"
+          expires=$(date -u -d "+14 days" +%Y-%m-%d)
+          body=$(cat <<BODY
+          ${marker}
+          ### Preview build
+
+          Binaries for ${SHA} (\`v0.0.0-preview-pr${PR}-${SHORT_SHA}\`) are available as [artifacts of this run](${RUN_URL}#artifacts) until ${expires}.
+
+          | Platform | Artifact |
+          | --- | --- |
+          | Linux x86-64 | \`bight-preview-pr${PR}-linux-amd64\` |
+          | Linux ARM64 | \`bight-preview-pr${PR}-linux-arm64\` |
+          | macOS x86-64 | \`bight-preview-pr${PR}-darwin-amd64\` |
+          | macOS ARM64 | \`bight-preview-pr${PR}-darwin-arm64\` |
+          | Windows x86-64 | \`bight-preview-pr${PR}-windows-amd64\` |
+
+          Checksums: \`bight-preview-pr${PR}-checksums\`
+
+          Download the binary for the current platform with:
+
+          \`\`\`bash
+          task preview-fetch -- ${PR}
+          \`\`\`
+          BODY
+          )
+
+          comment_id=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"${marker}\"))) | .id" \
+            | head -n 1)
+
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" -f body="$body" > /dev/null
+            echo "Updated comment ${comment_id}"
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" -f body="$body" > /dev/null
+            echo "Created preview comment"
+          fi

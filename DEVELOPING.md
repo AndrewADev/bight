@@ -142,6 +142,8 @@ The `Preview` workflow builds per-platform binaries for an open PR and uploads t
 task preview-build -- 42   # dispatch the Preview workflow for PR #42
 ```
 
+The task passes the PR title along so runs are labeled `Preview PR #42: <title>` in the Actions list. When the build finishes, the workflow posts a comment on the PR with download instructions and updates that same comment on later runs.
+
 Requires `gh` CLI authenticated with write access to the repo.
 
 Once the run completes, anyone with read access can download the artifact for their platform with `task preview-fetch -- 42` (see the README).
