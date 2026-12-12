@@ -9,7 +9,8 @@ stderr 'bight: \.env → DB_NAME=app_feat_login'
 grep '^DB_NAME="app_feat_login"$' .env
 grep '^OTHER="kept"$' .env
 
-exec git switch -c feat/Sign-Up
+[git:2.23] exec git switch -c feat/Sign-Up
+[!git:2.23] exec git checkout -b feat/Sign-Up
 grep '^DB_NAME="app_feat_sign_up"$' .env
 
 exec git checkout feat-login
