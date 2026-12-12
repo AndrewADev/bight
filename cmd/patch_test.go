@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -446,24 +447,49 @@ func TestPatchEnvFiles_NoBackupByDefault(t *testing.T) {
 	}
 }
 
-func TestHasCheckoutActions(t *testing.T) {
-	tests := []struct {
-		name string
-		copy *config.Copy
-		vars []config.Var
-		want bool
-	}{
-		{"no vars", nil, nil, false},
-		{"copy only", &config.Copy{Source: "a.env"}, nil, true},
-		{"non-checkout only", nil, []config.Var{{Name: "A", Strategy: "random", On: "manual"}}, false},
-		{"checkout var", nil, []config.Var{{Name: "A", Strategy: "random", On: "manual"}, {Name: "B", Strategy: "template", On: "checkout"}}, true},
+func TestUnseededEnvFiles(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	for _, name := range []string{"present.env", "seed.env"} {
+		if err := os.WriteFile(name, []byte("A=1\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cfg := &config.Config{EnvFiles: []config.EnvFile{{Path: ".env", Copy: tt.copy, Vars: tt.vars}}}
-			if got := hasCheckoutActions(cfg); got != tt.want {
-				t.Errorf("hasCheckoutActions = %v, want %v", got, tt.want)
-			}
-		})
+	cfg := &config.Config{EnvFiles: []config.EnvFile{
+		{Path: "present.env", Copy: &config.Copy{Source: "seed.env"}},
+		{Path: "missing.env", Copy: &config.Copy{Source: "seed.env"}},
+		{Path: "badsource.env", Copy: &config.Copy{Source: "nope.env"}},
+		{Path: "nocopy.env", Vars: []config.Var{{Name: "A", Strategy: "template", On: "checkout"}}},
+	}}
+	got, err := unseededEnvFiles(cfg, root)
+	if err != nil {
+		t.Fatalf("unseededEnvFiles: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("unseededEnvFiles = %v, want missing.env and badsource.env", got)
+	}
+	if got[0].path != "missing.env" || got[0].sourceErr != nil {
+		t.Errorf("got[0] = %+v, want missing.env with a readable source", got[0])
+	}
+	if got[1].path != "badsource.env" || !errors.Is(got[1].sourceErr, os.ErrNotExist) {
+		t.Errorf("got[1] = %+v, want badsource.env with a missing source", got[1])
+	}
+}
+
+func TestUnseededEnvFiles_StatError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("locked", 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod("locked", 0o755) })
+	cfg := &config.Config{EnvFiles: []config.EnvFile{
+		{Path: "locked/.env", Copy: &config.Copy{Source: "seed.env"}},
+	}}
+	_, err := unseededEnvFiles(cfg, ".")
+	if !errors.Is(err, os.ErrPermission) {
+		t.Errorf("unseededEnvFiles error = %v, want a permission error", err)
 	}
 }

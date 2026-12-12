@@ -1,12 +1,12 @@
-# git worktree add --detach creates no .env; the first branch checkout in
-# the worktree copies the seed and renders the vars.
+# git worktree add --detach creates no .env and prints a notice for it; the
+# first branch checkout in the worktree copies the seed and renders the vars.
 exec git init repo
 cd repo
 exec git commit --allow-empty -m init
 exec bight install
 
 exec git worktree add --detach ../wt
-stderr 'bight: detached HEAD; leaving env files unchanged'
+stderr 'bight: detached HEAD; \.env not seeded until a branch is checked out'
 ! exists ../wt/.env
 
 cd ../wt

@@ -1,0 +1,21 @@
+# git worktree add --detach with a copy source that does not exist warns
+# that the env file cannot be seeded.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec bight install
+
+exec git worktree add --detach ../wt
+stderr 'bight: detached HEAD; \.env not seeded, and its copy source is unavailable: .*\.env\.seed'
+! stderr 'until a branch is checked out'
+! exists ../wt/.env
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    copy: .env.seed
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout
