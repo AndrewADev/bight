@@ -12,6 +12,10 @@ tasks:
       vars: [CLI_ARGS]
     vars:
       TAG: '{{.CLI_ARGS}}'
+    preconditions:
+      - &version-format
+        sh: '{{if regexMatch "^v[0-9]+\\.[0-9]+\\.[0-9]+$" .TAG}}true{{else}}false{{end}}'
+        msg: "invalid version '{{.TAG}}': expected vMAJOR.MINOR.PATCH, e.g. v0.2.0"
     cmds:
       - "git-cliff --unreleased --tag {{.TAG}} --prepend CHANGELOG.md"
 
@@ -21,6 +25,8 @@ tasks:
       vars: [CLI_ARGS]
     vars:
       TAG: '{{.CLI_ARGS}}'
+    preconditions:
+      - *version-format
     cmds:
       - "git commit -am 'chore: release {{.TAG}}'"
 
@@ -30,6 +36,8 @@ tasks:
       vars: [CLI_ARGS]
     vars:
       TAG: '{{.CLI_ARGS}}'
+    preconditions:
+      - *version-format
     cmds:
       - "git tag {{.TAG}}"
       - git push
