@@ -1,0 +1,10 @@
+{{.Begin}}
+BIGHT="{{.Exe}}"
+if [ ! -e "$BIGHT" ]; then
+  echo "bight: $BIGHT not found; run 'bight install' again" >&2
+elif [ ! -x "$BIGHT" ]; then
+  echo "bight: $BIGHT is not executable" >&2
+else
+  "$BIGHT" post-checkout "$@" || true
+fi
+{{.End}}

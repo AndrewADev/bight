@@ -1,12 +1,14 @@
 package hook
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"text/template"
 
 	"github.com/AndrewADev/bight/internal/git"
 )
@@ -17,30 +19,37 @@ const (
 	shebang    = "#!/bin/sh"
 )
 
-// hookBlock is the marker-delimited section bight owns inside the hook. It
-// checks the binary recorded at install before running it; a missing or
-// non-executable binary prints a hint. Neither that nor a failing bight stops
-// the rest of the hook from running.
-const hookBlock = blockBegin + `
-BIGHT="%s"
-if [ ! -e "$BIGHT" ]; then
-  echo "bight: $BIGHT not found; run 'bight install' again" >&2
-elif [ ! -x "$BIGHT" ]; then
-  echo "bight: $BIGHT is not executable" >&2
-else
-  "$BIGHT" post-checkout "$@" || true
-fi
-` + blockEnd + `
-`
+// hookTemplate renders the marker-delimited section bight owns inside the
+// hook. The section checks the binary recorded at install before running it;
+// a missing or non-executable binary prints a hint. Neither that nor a failing
+// bight stops the rest of the hook from running.
+//
+//go:embed hook.sh.tmpl
+var hookTemplate string
+
+var hookTmpl = template.Must(template.New("hook").Parse(hookTemplate))
+
+// hookBlock renders bight's hook section for the binary at exe. It panics if
+// the template fails to execute.
+func hookBlock(exe string) string {
+	var b strings.Builder
+	if err := hookTmpl.Execute(&b, struct{ Begin, End, Exe string }{blockBegin, blockEnd, exe}); err != nil {
+		panic(err)
+	}
+	return b.String()
+}
+
+// hookScript renders the complete hook written when no post-checkout hook
+// exists.
+func hookScript(exe string) string {
+	return shebang + "\n" + hookBlock(exe)
+}
 
 // posixShells are the interpreters a hook can name for bight to add its
 // block to it.
 var posixShells = map[string]bool{
 	"sh": true, "bash": true, "dash": true, "ash": true, "ksh": true, "mksh": true, "zsh": true,
 }
-
-// hookScript is the complete hook written when no post-checkout hook exists.
-const hookScript = shebang + "\n" + hookBlock
 
 // Install writes the post-checkout hook into the repo's hooks directory.
 func Install(repo *git.Repo) error {
@@ -68,8 +77,7 @@ func install(hookPath, exe string) error {
 	info, err := os.Stat(hookPath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			content := fmt.Sprintf(hookScript, exe)
-			if err := os.WriteFile(hookPath, []byte(content), 0755); err != nil {
+			if err := os.WriteFile(hookPath, []byte(hookScript(exe)), 0755); err != nil {
 				return fmt.Errorf("writing hook: %w", err)
 			}
 			return nil
@@ -96,7 +104,7 @@ func install(hookPath, exe string) error {
 	var b strings.Builder
 	b.WriteString(first)
 	b.WriteString("\n")
-	fmt.Fprintf(&b, hookBlock, exe)
+	b.WriteString(hookBlock(exe))
 	if rest != "" {
 		b.WriteString(rest)
 		b.WriteString("\n")

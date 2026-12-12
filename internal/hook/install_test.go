@@ -1,7 +1,6 @@
 package hook
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,7 +25,7 @@ func TestInstallFresh(t *testing.T) {
 		t.Fatalf("install() error: %v", err)
 	}
 
-	want := fmt.Sprintf(hookScript, "/usr/local/bin/bight")
+	want := hookScript("/usr/local/bin/bight")
 	if got := readHook(t, path); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -50,7 +49,7 @@ func TestInstallReinstallReplacesBlock(t *testing.T) {
 		t.Fatalf("second install() error: %v", err)
 	}
 
-	want := fmt.Sprintf(hookScript, "/new/bight")
+	want := hookScript("/new/bight")
 	if got := readHook(t, path); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -86,7 +85,7 @@ func TestInstallPreservesForeignContent(t *testing.T) {
 		t.Fatalf("install() error: %v", err)
 	}
 
-	want := "#!/bin/sh\n" + fmt.Sprintf(hookBlock, "/usr/local/bin/bight") + "/some/other/tool run \"$@\"\n"
+	want := "#!/bin/sh\n" + hookBlock("/usr/local/bin/bight") + "/some/other/tool run \"$@\"\n"
 	if got := readHook(t, path); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -119,7 +118,7 @@ func TestInstallAddsMissingShebang(t *testing.T) {
 		t.Fatalf("install() error: %v", err)
 	}
 
-	want := "#!/bin/sh\n" + fmt.Sprintf(hookBlock, "/usr/local/bin/bight") + "/some/other/tool run \"$@\"\n"
+	want := "#!/bin/sh\n" + hookBlock("/usr/local/bin/bight") + "/some/other/tool run \"$@\"\n"
 	if got := readHook(t, path); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -176,7 +175,7 @@ func fakeBight(t *testing.T, path, logFile string) {
 func runHook(t *testing.T, exe string) (string, error) {
 	t.Helper()
 	hookPath := filepath.Join(t.TempDir(), "post-checkout")
-	if err := os.WriteFile(hookPath, []byte(fmt.Sprintf(hookScript, exe)), 0755); err != nil {
+	if err := os.WriteFile(hookPath, []byte(hookScript(exe)), 0755); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("sh", hookPath, "aaa", "bbb", "1")
@@ -232,6 +231,18 @@ func TestHookScript_NonExecutableBinaryExitsZero(t *testing.T) {
 	}
 }
 
+func TestHookScript_Shellcheck(t *testing.T) {
+	shellcheck, err := exec.LookPath("shellcheck")
+	if err != nil {
+		t.Skip("shellcheck not installed")
+	}
+	cmd := exec.Command(shellcheck, "-s", "sh", "-")
+	cmd.Stdin = strings.NewReader(hookScript("/usr/local/bin/bight"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("shellcheck: %v\n%s", err, out)
+	}
+}
+
 func TestInstallKeepsGitLFSLine(t *testing.T) {
 	dir := makeHooksDir(t)
 	path := hookFile(dir)
@@ -243,7 +254,7 @@ git lfs post-checkout "$@"`
 		t.Fatalf("install() error: %v", err)
 	}
 
-	want := "#!/bin/sh\n" + fmt.Sprintf(hookBlock, "/usr/local/bin/bight") + lfs + "\n"
+	want := "#!/bin/sh\n" + hookBlock("/usr/local/bin/bight") + lfs + "\n"
 	if got := readHook(t, path); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}

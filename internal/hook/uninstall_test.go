@@ -1,7 +1,6 @@
 package hook
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,7 +104,7 @@ func TestUninstallPreservesPermissions(t *testing.T) {
 
 func TestUninstallBlockOnly(t *testing.T) {
 	dir := makeHooksDir(t)
-	writeHook(t, hookFile(dir), fmt.Sprintf(hookScript, "/usr/local/bin/bight"))
+	writeHook(t, hookFile(dir), hookScript("/usr/local/bin/bight"))
 
 	if err := uninstall(hookFile(dir)); err != nil {
 		t.Fatalf("uninstall() error: %v", err)
@@ -117,7 +116,7 @@ func TestUninstallBlockOnly(t *testing.T) {
 
 func TestUninstallSharedHookWithBlock(t *testing.T) {
 	dir := makeHooksDir(t)
-	writeHook(t, hookFile(dir), fmt.Sprintf(hookScript, "/usr/local/bin/bight")+"/some/other/tool run \"$@\"\n")
+	writeHook(t, hookFile(dir), hookScript("/usr/local/bin/bight")+"/some/other/tool run \"$@\"\n")
 
 	if err := uninstall(hookFile(dir)); err != nil {
 		t.Fatalf("uninstall() error: %v", err)
