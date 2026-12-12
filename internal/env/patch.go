@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/joho/godotenv"
+
+	"github.com/AndrewADev/bight/internal/fsutil"
 )
 
 func BackupFile(path string) error {
@@ -194,7 +196,8 @@ func mergeComments(content string, blocks []CommentBlock) string {
 }
 
 // PatchAll reads existing env from path, merges patches, and writes atomically via a
-// temp file + rename. If path does not exist, starts from an empty env.
+// temp file + rename. If path does not exist, starts from an empty env and
+// creates path's missing parent directories.
 // comments are placed per mergeComments and may be nil (no-op). The original
 // file's permissions are preserved.
 func PatchAll(path string, patches map[string]string, comments []CommentBlock) error {
@@ -222,12 +225,21 @@ func PatchAll(path string, patches map[string]string, comments []CommentBlock) e
 
 	dir := filepath.Dir(path)
 	base := filepath.Base(path)
+	removeDirs, err := fsutil.MkdirParents(dir)
+	if err != nil {
+		return fmt.Errorf("creating directory %s: %w", dir, err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			removeDirs()
+		}
+	}()
 	tmp, err := os.CreateTemp(dir, fmt.Sprintf(".%s.*.tmp", base))
 	if err != nil {
 		return err
 	}
 	tmpName := tmp.Name()
-	committed := false
 	defer func() {
 		if !committed {
 			tmp.Close()

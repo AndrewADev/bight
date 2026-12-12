@@ -317,6 +317,8 @@ Source paths may be:
 - `~`-prefixed (`~/envs/myapp.env`)
 - relative — resolved against the **main worktree root**, not the current working directory. This is what makes `../main/.env` work the same from every linked worktree.
 
+Missing parent directories of `path` are created (owner-only, `0700`), so `path: config/.env` works in a fresh worktree even when `config/` is git-ignored and therefore absent. The same holds when bight patches vars into a file that does not exist yet.
+
 If you need to control overwrite behavior, use the mapping form:
 
 ```yaml

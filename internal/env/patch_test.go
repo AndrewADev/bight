@@ -444,10 +444,29 @@ func TestPatchAll_DefaultPermissionsForNewFile(t *testing.T) {
 	}
 }
 
+func TestPatchAll_CreatesParentDirs(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config", "local", ".env")
+
+	if err := PatchAll(path, map[string]string{"KEY": "val"}, nil); err != nil {
+		t.Fatalf("PatchAll: %v", err)
+	}
+	got, err := godotenv.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["KEY"] != "val" {
+		t.Errorf("KEY = %q, want %q", got["KEY"], "val")
+	}
+}
+
 func TestPatchAll_TempFileRemovedOnError(t *testing.T) {
 	dir := t.TempDir()
-	// Point at a non-existent subdirectory so CreateTemp fails.
-	path := filepath.Join(dir, "nonexistent-subdir", ".env")
+	// A regular file in the parent path makes directory creation fail.
+	if err := os.WriteFile(filepath.Join(dir, "blocker"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "blocker", ".env")
 
 	err := PatchAll(path, map[string]string{"KEY": "val"}, nil)
 	if err == nil {

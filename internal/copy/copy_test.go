@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +27,59 @@ func TestFile_CopiesContents(t *testing.T) {
 	}
 	if string(got) != string(content) {
 		t.Errorf("dst content = %q, want %q", got, content)
+	}
+}
+
+func TestFile_CreatesParentDirs(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	dst := filepath.Join(dir, "config", "local", "dst")
+	if err := os.WriteFile(src, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := File(src, dst); err != nil {
+		t.Fatalf("File: %v", err)
+	}
+	if _, err := os.Stat(dst); err != nil {
+		t.Errorf("stat dst: %v", err)
+	}
+}
+
+func TestFile_RemovesCreatedDirsOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	// A directory source opens and stats fine but fails on read.
+	src := filepath.Join(dir, "srcdir")
+	if err := os.Mkdir(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(dir, "config", "local", "dst")
+
+	if err := File(src, dst); err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "config")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("stat config: err = %v, want not exist", err)
+	}
+}
+
+func TestFile_ParentIsFileErrors(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	if err := os.WriteFile(src, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	blocker := filepath.Join(dir, "config")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := File(src, filepath.Join(blocker, "dst"))
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	if !strings.Contains(err.Error(), "creating directory") {
+		t.Errorf("err = %v, want it to mention creating directory", err)
 	}
 }
 
