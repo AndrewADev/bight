@@ -27,7 +27,9 @@ const (
 //go:embed hook.sh.tmpl
 var hookTemplate string
 
-var hookTmpl = template.Must(template.New("hook").Parse(hookTemplate))
+var hookTmpl = template.Must(template.New("hook").
+	Funcs(template.FuncMap{"shquote": shellQuote}).
+	Parse(hookTemplate))
 
 // hookBlock renders bight's hook section for the binary at exe. It panics if
 // the template fails to execute.
@@ -49,6 +51,12 @@ func hookScript(exe string) string {
 // block to it.
 var posixShells = map[string]bool{
 	"sh": true, "bash": true, "dash": true, "ash": true, "ksh": true, "mksh": true, "zsh": true,
+}
+
+// shellQuote wraps s in single quotes for POSIX sh, escaping embedded single
+// quotes.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // Install writes the post-checkout hook into the repo's hooks directory.
@@ -153,13 +161,17 @@ func Check(repo *git.Repo) error {
 		return fmt.Errorf("resolving binary path: %w", err)
 	}
 
-	hookPath := filepath.Join(repo.HooksDir(), "post-checkout")
+	return check(filepath.Join(repo.HooksDir(), "post-checkout"), exe)
+}
+
+func check(hookPath, exe string) error {
 	data, err := os.ReadFile(hookPath)
 	if err != nil {
 		return fmt.Errorf("hook not found")
 	}
 
-	if !strings.Contains(string(data), exe) {
+	content := string(data)
+	if !strings.Contains(content, exe) && !strings.Contains(content, shellQuote(exe)) {
 		return fmt.Errorf("hook exists but does not reference current binary")
 	}
 	return nil
