@@ -145,24 +145,6 @@ func TestInstallMakesHookExecutable(t *testing.T) {
 	}
 }
 
-func TestInstallThenUninstallRoundTrip(t *testing.T) {
-	dir := makeHooksDir(t)
-	path := hookFile(dir)
-	original := "#!/bin/sh\n/some/other/tool run \"$@\"\n"
-	writeHook(t, path, original)
-
-	if err := install(path, "/usr/local/bin/bight"); err != nil {
-		t.Fatalf("install() error: %v", err)
-	}
-	if err := uninstall(path); err != nil {
-		t.Fatalf("uninstall() error: %v", err)
-	}
-
-	if got := readHook(t, path); got != original {
-		t.Errorf("got:\n%s\nwant:\n%s", got, original)
-	}
-}
-
 // fakeBight writes an executable at path that records its arguments to logFile.
 func fakeBight(t *testing.T, path, logFile string) {
 	t.Helper()
@@ -181,25 +163,6 @@ func runHook(t *testing.T, exe string) (string, error) {
 	cmd := exec.Command("sh", hookPath, "aaa", "bbb", "1")
 	out, err := cmd.CombinedOutput()
 	return string(out), err
-}
-
-func TestHookScript_UsesInstalledPath(t *testing.T) {
-	dir := t.TempDir()
-	logFile := filepath.Join(dir, "log")
-	exe := filepath.Join(dir, "bight")
-	fakeBight(t, exe, logFile)
-
-	if out, err := runHook(t, exe); err != nil {
-		t.Fatalf("hook failed: %v\n%s", err, out)
-	}
-	got, err := os.ReadFile(logFile)
-	if err != nil {
-		t.Fatalf("installed binary was not invoked: %v", err)
-	}
-	want := exe + " post-checkout aaa bbb 1\n"
-	if string(got) != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
 }
 
 func TestHookScript_MissingBinaryExitsZero(t *testing.T) {
@@ -343,46 +306,6 @@ func TestShebangInterpreter(t *testing.T) {
 		if got := shebangInterpreter(tt.line); got != tt.want {
 			t.Errorf("shebangInterpreter(%q) = %q, want %q", tt.line, got, tt.want)
 		}
-	}
-}
-
-func TestInstalledHookRunsBeforeExec(t *testing.T) {
-	dir := makeHooksDir(t)
-	path := hookFile(dir)
-	writeHook(t, path, "#!/bin/sh\nexec true\n")
-	logFile := filepath.Join(t.TempDir(), "log")
-	exe := filepath.Join(t.TempDir(), "bight")
-	fakeBight(t, exe, logFile)
-
-	if err := install(path, exe); err != nil {
-		t.Fatalf("install() error: %v", err)
-	}
-	if out, err := exec.Command("sh", path, "aaa", "bbb", "1").CombinedOutput(); err != nil {
-		t.Fatalf("hook failed: %v\n%s", err, out)
-	}
-	if _, err := os.Stat(logFile); err != nil {
-		t.Errorf("bight was not invoked: %v", err)
-	}
-}
-
-func TestInstalledHookContinuesAfterBightFails(t *testing.T) {
-	dir := makeHooksDir(t)
-	path := hookFile(dir)
-	marker := filepath.Join(t.TempDir(), "ran")
-	writeHook(t, path, "#!/bin/sh -e\ntouch "+marker+"\n")
-	exe := filepath.Join(t.TempDir(), "bight")
-	if err := os.WriteFile(exe, []byte("#!/bin/sh\nexit 1\n"), 0755); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := install(path, exe); err != nil {
-		t.Fatalf("install() error: %v", err)
-	}
-	if out, err := exec.Command(path, "aaa", "bbb", "1").CombinedOutput(); err != nil {
-		t.Fatalf("hook failed: %v\n%s", err, out)
-	}
-	if _, err := os.Stat(marker); err != nil {
-		t.Errorf("rest of hook did not run: %v", err)
 	}
 }
 

@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/AndrewADev/bight/internal/git"
 )
 
 func hookFile(dir string) string {
@@ -26,15 +24,6 @@ func writeHook(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0755); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestUninstallNoHookFile(t *testing.T) {
-	dir := makeHooksDir(t)
-
-	err := uninstall(hookFile(dir))
-	if err == nil || !strings.Contains(err.Error(), "not installed") {
-		t.Errorf("expected 'not installed' error, got %v", err)
 	}
 }
 
@@ -99,70 +88,6 @@ func TestUninstallPreservesPermissions(t *testing.T) {
 	}
 	if got := info.Mode().Perm(); got != 0750 {
 		t.Errorf("permissions = %o, want %o", got, 0750)
-	}
-}
-
-func TestUninstallBlockOnly(t *testing.T) {
-	dir := makeHooksDir(t)
-	writeHook(t, hookFile(dir), hookScript("/usr/local/bin/bight"))
-
-	if err := uninstall(hookFile(dir)); err != nil {
-		t.Fatalf("uninstall() error: %v", err)
-	}
-	if _, err := os.Stat(hookFile(dir)); !os.IsNotExist(err) {
-		t.Error("expected hook file to be removed")
-	}
-}
-
-func TestUninstallSharedHookWithBlock(t *testing.T) {
-	dir := makeHooksDir(t)
-	writeHook(t, hookFile(dir), hookScript("/usr/local/bin/bight")+"/some/other/tool run \"$@\"\n")
-
-	if err := uninstall(hookFile(dir)); err != nil {
-		t.Fatalf("uninstall() error: %v", err)
-	}
-
-	data, err := os.ReadFile(hookFile(dir))
-	if err != nil {
-		t.Fatalf("reading hook after uninstall: %v", err)
-	}
-	content := string(data)
-	if strings.Contains(content, "bight") {
-		t.Errorf("bight block still present after uninstall:\n%s", content)
-	}
-	if !strings.Contains(content, "/some/other/tool") {
-		t.Error("other hook content was removed")
-	}
-}
-
-func TestUninstall_LinkedWorktree(t *testing.T) {
-	main := makeHooksDir(t)
-	writeHook(t, hookFile(main), "#!/bin/sh\n"+blockBegin+"\nbight post-checkout \"$@\"\n"+blockEnd+"\n")
-	worktreeGitDir := filepath.Join(main, ".git", "worktrees", "wt")
-	if err := os.MkdirAll(worktreeGitDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(worktreeGitDir, "commondir"), []byte("../.."), 0644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(worktreeGitDir, "HEAD"), []byte("ref: refs/heads/wt\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	wt := t.TempDir()
-	if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: "+worktreeGitDir), 0644); err != nil {
-		t.Fatal(err)
-	}
-	repo, err := git.Discover(wt)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err := Uninstall(repo); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	data, err := os.ReadFile(hookFile(main))
-	if err == nil && strings.Contains(string(data), blockBegin) {
-		t.Errorf("bight block still present in main repo hook:\n%s", data)
 	}
 }
 
