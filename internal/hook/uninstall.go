@@ -55,7 +55,7 @@ func uninstall(hookPath string) error {
 
 // stripHookBlock removes bight's lines from a hook script: the marker-delimited
 // block written by current installs, or the single invocation line written by
-// installs before the markers existed. The second return value reports whether
+// installs before the markers existed (see isLegacyLine). The second return value reports whether
 // anything was removed.
 func stripHookBlock(lines []string) ([]string, bool) {
 	filtered := make([]string, 0, len(lines))
@@ -70,11 +70,19 @@ func stripHookBlock(lines []string) ([]string, bool) {
 		case trimmed == blockEnd:
 			inBlock = false
 		case inBlock:
-		case strings.Contains(line, " post-checkout "):
+		case isLegacyLine(line):
 			found = true
 		default:
 			filtered = append(filtered, line)
 		}
 	}
 	return filtered, found
+}
+
+// isLegacyLine reports whether line is the invocation written by installs
+// before the markers existed: the path to a binary named bight followed by
+// post-checkout "$@".
+func isLegacyLine(line string) bool {
+	exe, ok := strings.CutSuffix(strings.TrimSpace(line), ` post-checkout "$@"`)
+	return ok && filepath.Base(exe) == "bight"
 }

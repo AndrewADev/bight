@@ -166,3 +166,39 @@ func TestUninstall_LinkedWorktree(t *testing.T) {
 		t.Errorf("bight block still present in main repo hook:\n%s", data)
 	}
 }
+
+func TestUninstallKeepsGitLFSLine(t *testing.T) {
+	dir := makeHooksDir(t)
+	lfs := "#!/bin/sh\ngit lfs post-checkout \"$@\"\n"
+	writeHook(t, hookFile(dir), lfs+"/usr/local/bin/bight post-checkout \"$@\"\n")
+
+	if err := uninstall(hookFile(dir)); err != nil {
+		t.Fatalf("uninstall() error: %v", err)
+	}
+	data, err := os.ReadFile(hookFile(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != lfs {
+		t.Errorf("got:\n%s\nwant:\n%s", data, lfs)
+	}
+}
+
+func TestIsLegacyLine(t *testing.T) {
+	tests := []struct {
+		line string
+		want bool
+	}{
+		{`/usr/local/bin/bight post-checkout "$@"`, true},
+		{`  /home/me/go/bin/bight post-checkout "$@"`, true},
+		{`/Users/me/My Tools/bight post-checkout "$@"`, true},
+		{`git lfs post-checkout "$@"`, false},
+		{`/usr/local/bin/other post-checkout "$@"`, false},
+		{`"$BIGHT" post-checkout "$@"`, false},
+	}
+	for _, tt := range tests {
+		if got := isLegacyLine(tt.line); got != tt.want {
+			t.Errorf("isLegacyLine(%q) = %v, want %v", tt.line, got, tt.want)
+		}
+	}
+}

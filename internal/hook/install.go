@@ -1,7 +1,9 @@
 package hook
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,25 +14,33 @@ import (
 const (
 	blockBegin = "# bight:begin"
 	blockEnd   = "# bight:end"
+	shebang    = "#!/bin/sh"
 )
 
-// hookScript checks the binary recorded at install before running it; a
-// missing or non-executable binary prints a hint and exits cleanly instead
-// of failing the hook.
-const hookScript = `#!/bin/sh
-` + blockBegin + `
+// hookBlock is the marker-delimited section bight owns inside the hook. It
+// checks the binary recorded at install before running it; a missing or
+// non-executable binary prints a hint. Neither that nor a failing bight stops
+// the rest of the hook from running.
+const hookBlock = blockBegin + `
 BIGHT="%s"
 if [ ! -e "$BIGHT" ]; then
   echo "bight: $BIGHT not found; run 'bight install' again" >&2
-  exit 0
-fi
-if [ ! -x "$BIGHT" ]; then
+elif [ ! -x "$BIGHT" ]; then
   echo "bight: $BIGHT is not executable" >&2
-  exit 0
+else
+  "$BIGHT" post-checkout "$@" || true
 fi
-"$BIGHT" post-checkout "$@"
 ` + blockEnd + `
 `
+
+// posixShells are the interpreters a hook can name for bight to add its
+// block to it.
+var posixShells = map[string]bool{
+	"sh": true, "bash": true, "dash": true, "ash": true, "ksh": true, "mksh": true, "zsh": true,
+}
+
+// hookScript is the complete hook written when no post-checkout hook exists.
+const hookScript = shebang + "\n" + hookBlock
 
 // Install writes the post-checkout hook into the repo's hooks directory.
 func Install(repo *git.Repo) error {
@@ -40,17 +50,91 @@ func Install(repo *git.Repo) error {
 	}
 
 	hooksDir := repo.HooksDir()
-	if _, err := os.Stat(hooksDir); os.IsNotExist(err) {
+	if _, err := os.Stat(hooksDir); errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%s not found — are you in a git repo?", hooksDir)
 	}
 
-	hookPath := filepath.Join(hooksDir, "post-checkout")
-	content := fmt.Sprintf(hookScript, exe)
-	if err := os.WriteFile(hookPath, []byte(content), 0755); err != nil {
-		return fmt.Errorf("writing hook: %w", err)
+	return install(filepath.Join(hooksDir, "post-checkout"), exe)
+}
+
+// install writes bight's block into the hook at hookPath. A missing hook is
+// created from hookScript. An existing hook keeps its shebang and other
+// content; any prior bight block or legacy invocation line is removed and the
+// block is inserted directly after the shebang. Its mode is kept, with the
+// execute bit added wherever the read bit is set. A hook whose shebang names
+// an interpreter other than a POSIX shell is left unchanged and an error is
+// returned.
+func install(hookPath, exe string) error {
+	info, err := os.Stat(hookPath)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			content := fmt.Sprintf(hookScript, exe)
+			if err := os.WriteFile(hookPath, []byte(content), 0755); err != nil {
+				return fmt.Errorf("writing hook: %w", err)
+			}
+			return nil
+		}
+		return fmt.Errorf("reading hook: %w", err)
 	}
 
+	data, err := os.ReadFile(hookPath)
+	if err != nil {
+		return fmt.Errorf("reading hook: %w", err)
+	}
+
+	filtered, _ := stripHookBlock(strings.Split(string(data), "\n"))
+	first := shebang
+	if len(filtered) > 0 && strings.HasPrefix(filtered[0], "#!") {
+		first = filtered[0]
+		filtered = filtered[1:]
+		if interp := shebangInterpreter(first); !posixShells[interp] {
+			return fmt.Errorf("%s runs with %q, not a POSIX shell; call %q with the hook's arguments from it", hookPath, interp, exe+" post-checkout")
+		}
+	}
+	rest := strings.TrimRight(strings.Join(filtered, "\n"), "\n")
+
+	var b strings.Builder
+	b.WriteString(first)
+	b.WriteString("\n")
+	fmt.Fprintf(&b, hookBlock, exe)
+	if rest != "" {
+		b.WriteString(rest)
+		b.WriteString("\n")
+	}
+
+	if err := os.WriteFile(hookPath, []byte(b.String()), 0755); err != nil {
+		return fmt.Errorf("writing hook: %w", err)
+	}
+	if perm := info.Mode().Perm(); executable(perm) != perm {
+		if err := os.Chmod(hookPath, executable(perm)); err != nil {
+			return fmt.Errorf("setting hook mode: %w", err)
+		}
+	}
 	return nil
+}
+
+// executable adds the execute bit to perm wherever it has the read bit.
+func executable(perm fs.FileMode) fs.FileMode {
+	return perm | (perm&0444)>>2
+}
+
+// shebangInterpreter returns the base name of the interpreter a shebang line
+// names, looking past /usr/bin/env and its options.
+func shebangInterpreter(line string) string {
+	fields := strings.Fields(strings.TrimPrefix(line, "#!"))
+	if len(fields) == 0 {
+		return ""
+	}
+	interp := filepath.Base(fields[0])
+	if interp != "env" {
+		return interp
+	}
+	for _, f := range fields[1:] {
+		if !strings.HasPrefix(f, "-") && !strings.Contains(f, "=") {
+			return filepath.Base(f)
+		}
+	}
+	return ""
 }
 
 // Check returns an error if the post-checkout hook is not installed or does
