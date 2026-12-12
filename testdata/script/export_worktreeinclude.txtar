@@ -1,0 +1,56 @@
+# bight export appends a line for each env file seeded from
+# the same path, and skips entries that have no .worktreeinclude form.
+exec git init repo
+cd repo
+
+exec bight export --format worktreeinclude --stdout
+cmp stdout $WORK/want-stdout
+stderr '\.env\.test skipped: no copy source'
+stderr '\.env\.shared skipped: copy source ~/envs/shared\.env is not the same path in the main worktree'
+stderr 'warning: config/app\.env is not ignored by git'
+! exists .worktreeinclude
+
+exec bight export
+stdout 'bight: created \.worktreeinclude'
+cmp .worktreeinclude $WORK/want-stdout
+
+# Lines already present are kept; missing ones are appended.
+cp $WORK/existing .worktreeinclude
+exec bight export
+stdout '\.env already in \.worktreeinclude, skipped'
+stdout '\.worktreeinclude → added \.env\.local'
+cmp .worktreeinclude $WORK/want-appended
+
+-- want-stdout --
+.env
+.env.local
+config/app.env
+-- existing --
+# copied by worktree tools
+/.env
+config/app.env
+-- want-appended --
+# copied by worktree tools
+/.env
+config/app.env
+.env.local
+-- repo/.gitignore --
+.env*
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    copy: .env
+  - path: .env.local
+    copy:
+      source: ./.env.local
+      overwrite: true
+  - path: config/app.env
+    copy: config/app.env
+  - path: .env.test
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout
+  - path: .env.shared
+    copy: ~/envs/shared.env

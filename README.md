@@ -336,6 +336,50 @@ env_files:
 
 `overwrite` controls only the file copy. Var patching always rewrites the keys it targets regardless of this setting.
 
+### Importing and exporting `.worktreeinclude`
+
+[`.worktreeinclude`](https://code.claude.com/docs/en/worktrees#copy-gitignored-files-into-worktrees) is a file at the repo root, read by Claude Code, Conductor and other worktree tools, that lists `.gitignore`-syntax patterns. When one of these tools creates a worktree, it copies every file that matches a pattern and is ignored by git. A `copy:` entry whose source is the same path does the same job:
+
+```yaml
+# .bight.yml
+env_files:
+  - path: .env
+    copy: .env
+  - path: .env.local
+    copy: .env.local
+```
+
+```gitignore
+# .worktreeinclude
+.env
+.env.local
+```
+
+**Import:**
+
+```sh
+bight import            # reads ./.worktreeinclude
+bight import --dry-run  # prints the env_files entries it would add
+```
+
+Import selects the files in the main worktree that match a pattern in `.worktreeinclude` and are ignored by git, using `git ls-files`. Each one without an `env_files` entry gets `path` and `copy` set to its path. Entries are added after the last `env_files` item; the rest of `.bight.yml` is left as written. Without a repo config, `.bight.yml` is created. `bight install` offers the import when it finds a `.worktreeinclude` and no config:
+
+```
+bight: found .worktreeinclude (2 ignored files: .env, .env.local)
+bight: import them as env files with copy sources? [Y/n]
+```
+
+**Export:**
+
+```sh
+bight export            # appends missing entries to ./.worktreeinclude
+bight export --stdout   # prints the lines for every exportable entry
+```
+
+`--format` selects the file format for `import` and `export`. `worktreeinclude` is the default and currently the only format.
+
+Export writes one line per `env_files` entry whose `copy` source is the same path. A line that is already in the file, as written or anchored with a leading `/`, is not added again. Entries without a `copy` source, or seeded from another path such as `~/envs/myapp.env`, have no `.worktreeinclude` form and are reported as skipped. A warning names exported paths that git does not ignore, since those tools copy only ignored files.
+
 ### Global config (`~/.bight.yml`)
 
 Settings in `~/.bight.yml` apply across all repos and are overridden field-by-field by the repo's `.bight.yml`. Only `defaults` fields are supported globally — `env_files` and `vars` must be defined in the repo config. If a repo has no `.bight.yml`, `bight` does nothing — the global config alone is not enough to trigger patching.

@@ -1,0 +1,53 @@
+# bight import appends to an existing .bight.yml and leaves
+# the rest of the file as it was.
+exec git init repo
+cd repo
+
+exec bight import
+stdout 'added \.env\.local \(copy: \.env\.local\)'
+stdout '\.env already in \.bight\.yml, skipped'
+cmp .bight.yml $WORK/want.yml
+
+exec bight doctor
+stdout 'config: \.bight\.yml loaded'
+
+# Without .worktreeinclude, import fails.
+rm .worktreeinclude
+! exec bight import
+stderr 'no \.worktreeinclude found'
+
+-- want.yml --
+project: app
+
+env_files:
+  - path: .env             # main env file
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout
+  - path: .env.local
+    copy: .env.local
+
+defaults:
+  branch_template: "{{.Project}}_{{.Branch}}"
+-- repo/.bight.yml --
+project: app
+
+env_files:
+  - path: .env             # main env file
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout
+
+defaults:
+  branch_template: "{{.Project}}_{{.Branch}}"
+-- repo/.gitignore --
+.env*
+-- repo/.worktreeinclude --
+.env
+.env.local
+-- repo/.env --
+DB_NAME=app
+-- repo/.env.local --
+DEBUG=1

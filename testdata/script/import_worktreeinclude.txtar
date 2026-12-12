@@ -1,0 +1,63 @@
+# bight import --format worktreeinclude adds an env_files entry with a copy source for
+# each file that .worktreeinclude selects and git ignores, and a new worktree
+# is seeded from those entries.
+exec git init repo
+cd repo
+exec git add .gitignore .worktreeinclude .env.example
+exec git commit -m init
+exec bight install
+
+# Dry run lists the entries and writes nothing.
+exec bight import --format worktreeinclude --dry-run
+stdout 'would add to \.bight\.yml:'
+stdout '^  - path: \.env$'
+stdout '^  - path: local/settings\.json$'
+! stdout 'notes\.txt'
+! stdout '\.env\.example'
+! exists .bight.yml
+
+# Without a repo config, import creates .bight.yml.
+exec bight import --format worktreeinclude
+stdout 'bight: created \.bight\.yml'
+stdout 'added \.env \(copy: \.env\)'
+cmp .bight.yml $WORK/want.yml
+
+# A second import, with the default format, skips entries already present.
+exec bight import
+stdout '\.env already in \.bight\.yml, skipped'
+! stdout 'added'
+cmp .bight.yml $WORK/want.yml
+
+# A new worktree is seeded from the imported entries.
+exec git worktree add -b feat-wt ../wt
+cmp ../wt/.env .env
+cmp ../wt/local/settings.json local/settings.json
+! exists ../wt/notes.txt
+
+# An unknown format fails.
+! exec bight import --format other
+stderr 'unknown format "other"; supported formats: worktreeinclude'
+
+-- want.yml --
+project: repo
+env_files:
+  - path: .env
+    copy: .env
+  - path: local/settings.json
+    copy: local/settings.json
+-- repo/.gitignore --
+.env
+local/
+-- repo/.worktreeinclude --
+# files to copy into new worktrees
+.env*
+local/**
+notes.txt
+-- repo/.env --
+DB_NAME=app
+-- repo/.env.example --
+DB_NAME=
+-- repo/local/settings.json --
+{}
+-- repo/notes.txt --
+untracked, not ignored
