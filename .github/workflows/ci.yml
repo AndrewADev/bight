@@ -18,6 +18,9 @@ jobs:
       - name: Format
         run: test -z "$(gofmt -l .)"
 
+      - name: Modules tidy
+        run: go mod tidy -diff
+
       - name: Vet
         run: go vet ./...
 
