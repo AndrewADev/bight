@@ -9,12 +9,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/AndrewADev/bight/internal/fsutil"
 )
 
 // File copies src to dst atomically (via temp-file-then-rename), preserving
-// src's permissions. If dst already exists it is replaced. Callers are
-// responsible for deciding whether overwriting is allowed and for backing
-// up the previous file if needed.
+// src's permissions and creating dst's missing parent directories, which it
+// removes again if the copy fails. If dst already exists it is replaced.
+// Callers are responsible for deciding whether overwriting is allowed and for
+// backing up the previous file if needed.
 func File(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
@@ -33,12 +36,21 @@ func File(src, dst string) error {
 
 	dir := filepath.Dir(dst)
 	base := filepath.Base(dst)
+	removeDirs, err := fsutil.MkdirParents(dir)
+	if err != nil {
+		return fmt.Errorf("creating directory %s: %w", dir, err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			removeDirs()
+		}
+	}()
 	tmp, err := os.CreateTemp(dir, fmt.Sprintf(".%s.*.tmp", base))
 	if err != nil {
 		return fmt.Errorf("creating temp file in %s: %w", dir, err)
 	}
 	tmpName := tmp.Name()
-	committed := false
 	defer func() {
 		if !committed {
 			tmp.Close()
