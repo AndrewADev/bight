@@ -231,6 +231,42 @@ func TestHookScript_NonExecutableBinaryExitsZero(t *testing.T) {
 	}
 }
 
+func TestHookScript_QuotesSpecialCharacters(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), `it's "$HOME" \ `+"`x`")
+	if err := os.Mkdir(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	logFile := filepath.Join(t.TempDir(), "log")
+	exe := filepath.Join(dir, "bight")
+	fakeBight(t, exe, logFile)
+
+	if out, err := runHook(t, exe); err != nil {
+		t.Fatalf("hook failed: %v\n%s", err, out)
+	}
+	got, err := os.ReadFile(logFile)
+	if err != nil {
+		t.Fatalf("installed binary was not invoked: %v", err)
+	}
+	want := exe + " post-checkout aaa bbb 1\n"
+	if string(got) != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestShellQuote(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"/usr/local/bin/bight", `'/usr/local/bin/bight'`},
+		{"/a b/bight", `'/a b/bight'`},
+		{"/it's/bight", `'/it'\''s/bight'`},
+		{"", `''`},
+	}
+	for _, tt := range tests {
+		if got := shellQuote(tt.in); got != tt.want {
+			t.Errorf("shellQuote(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
 func TestHookScript_Shellcheck(t *testing.T) {
 	shellcheck, err := exec.LookPath("shellcheck")
 	if err != nil {
@@ -347,5 +383,32 @@ func TestInstalledHookContinuesAfterBightFails(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); err != nil {
 		t.Errorf("rest of hook did not run: %v", err)
+	}
+}
+
+func TestCheck(t *testing.T) {
+	quoted := "/Users/me/it's/bight"
+	tests := []struct {
+		name, content, exe string
+		wantErr            bool
+	}{
+		{"single-quoted path", hookScript(quoted), quoted, false},
+		{"double-quoted path", "#!/bin/sh\nBIGHT=\"/usr/local/bin/bight\"\n", "/usr/local/bin/bight", false},
+		{"other binary", hookScript("/other/bight"), quoted, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := hookFile(makeHooksDir(t))
+			writeHook(t, path, tt.content)
+			if err := check(path, tt.exe); (err != nil) != tt.wantErr {
+				t.Errorf("check() error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestCheckNoHook(t *testing.T) {
+	if err := check(hookFile(makeHooksDir(t)), "/usr/local/bin/bight"); err == nil {
+		t.Error("expected error for missing hook")
 	}
 }

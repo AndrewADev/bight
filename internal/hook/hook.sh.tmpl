@@ -1,5 +1,5 @@
 {{.Begin}}
-BIGHT="{{.Exe}}"
+BIGHT={{shquote .Exe}}
 if [ ! -e "$BIGHT" ]; then
   echo "bight: $BIGHT not found; run 'bight install' again" >&2
 elif [ ! -x "$BIGHT" ]; then
