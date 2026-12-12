@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/AndrewADev/bight/internal/output"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 var userHomeDir = os.UserHomeDir
