@@ -30,6 +30,63 @@ Commit messages follow [Angular commit conventions](https://github.com/angular/a
 conform enforce --commit-msg-file .git/COMMIT_EDITMSG
 ```
 
+## Scenario tests
+
+`scenario_test.go` runs the scripts in `testdata/script/` against the `git` binary on `PATH`. Each script is a [`testscript`](https://pkg.go.dev/github.com/rogpeppe/go-internal/testscript) file: commands at the top, fixture files below. `bight` is available to scripts as a command, and the hook written by `bight install` calls that same build. Every script runs once per git profile, as `TestScenarios/<profile>/<script>`.
+
+```bash
+go test .                                                        # all scenarios
+go test . -run 'TestScenarios/current/checkout_detached' -v      # one scenario, with its transcript
+```
+
+Each run gets its own work directory (`$WORK`) with `HOME` at `$WORK/home`. User and system git config are not read; `user.name` and `user.email` are fixed. Without `git` on `PATH` the suite is skipped; with `BIGHT_TEST_REQUIRE_GIT=1` (set in CI) it fails.
+
+### Coverage
+
+The scenarios run bight in a subprocess. `go test -cover ./cmd` counts only what the `cmd` unit tests call in-process; the merged figure comes from measuring all packages in one run:
+
+```bash
+go test -coverpkg=./... -coverprofile=cover.out ./...
+go tool cover -func=cover.out
+```
+
+### Adding a scenario
+
+Create `testdata/script/<behavior>.txtar`, named for the behavior it checks:
+
+```
+# A branch checkout renders a template var from the branch name.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec bight install
+
+exec git checkout -b feat-login
+grep '^DB_NAME="app_feat-login"$' .env
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout
+```
+
+- Scripts start in `$WORK`; keep the repository in a subdirectory (`repo/`) so worktrees and `HOME` sit beside it.
+- Git prints hook output on stderr: assert on bight's checkout messages with `stderr`.
+- Create branches by name instead of relying on the initial branch name, which depends on the profile.
+- `testscript` provides the commands `exec`, `grep`, `cmp`, `exists`, `cp` and others; its package docs list them.
+- `scenario_test.go` adds three things to that set:
+  - the condition `[git:<major>.<minor>]`, true when the installed git is that release or newer. `[!git:2.48] skip 'reason'` skips a script that uses a git feature added in 2.48.
+  - the condition `[temp-in-repo]`, true when the directory holding `$WORK` lies inside a git repository. Scripts that run bight outside any repository skip on it.
+  - the command `append <file> <source>`, which adds the content of `source` to the end of `file`.
+
+### Adding a git profile
+
+Add an entry to `gitProfiles` in `scenario_test.go` with a name, environment variables for git (`env`) and git config entries (`config`, exported through `GIT_CONFIG_COUNT`). Every script then also runs under the new profile.
+
 ## Command docs
 
 Per-command reference under `docs/commands/` is generated from the cobra command tree. Regenerate after changing the public-facing interface:

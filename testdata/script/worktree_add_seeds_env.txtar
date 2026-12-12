@@ -1,0 +1,41 @@
+# git worktree add seeds .env in the new worktree from the copy source in
+# the main worktree and renders vars for the worktree's branch. The config
+# is read from the main worktree.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec bight install
+
+exec git worktree add -b feat-wt ../wt
+! exists ../wt/.bight.yml
+grep '^DB_NAME="app_feat-wt"$' ../wt/.env
+grep '^API_URL="http://localhost:3000"$' ../wt/.env
+grep '^DB_NAME=app_seed$' .env.seed
+
+# A later checkout inside the worktree patches its own .env.
+cd ../wt
+exec git checkout -b feat-wt-2
+grep '^DB_NAME="app_feat-wt-2"$' .env
+! exists ../repo/.env
+
+# bight run from a subdirectory of the worktree patches the worktree's .env.
+exec git -c core.hooksPath=$devnull checkout -b feat-wt-3
+mkdir sub/dir
+cd sub/dir
+exec bight run
+grep '^DB_NAME="app_feat-wt-3"$' $WORK/wt/.env
+! exists .env
+! exists $WORK/repo/.env
+
+-- repo/.env.seed --
+DB_NAME=app_seed
+API_URL=http://localhost:3000
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    copy: .env.seed
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

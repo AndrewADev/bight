@@ -1,0 +1,25 @@
+# A checkout in a linked worktree with a relative gitdir renders vars for
+# the worktree's branch.
+[!git:2.48] skip 'worktree.useRelativePaths needs git 2.48'
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec bight install
+exec git config worktree.useRelativePaths true
+
+exec git worktree add -b feat-rel ../wt
+grep '^gitdir: \.\./repo/\.git/worktrees/wt$' ../wt/.git
+grep '^DB_NAME="app_feat-rel"$' ../wt/.env
+
+cd ../wt
+exec git checkout -b feat-rel-2
+grep '^DB_NAME="app_feat-rel-2"$' .env
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

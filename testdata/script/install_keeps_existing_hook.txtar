@@ -1,0 +1,34 @@
+# bight install adds its block to an existing post-checkout hook and makes
+# the hook executable. A checkout runs bight and the existing lines, and
+# bight uninstall restores the original content.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+cp $WORK/existing-hook .git/hooks/post-checkout
+
+exec bight install
+stdout 'bight: hook installed'
+grep '^# bight:begin$' .git/hooks/post-checkout
+grep '^echo "existing hook ran" >&2$' .git/hooks/post-checkout
+exec bight doctor
+stdout 'hook: installed'
+
+exec git checkout -b other
+stderr 'bight: \.env → DB_NAME='
+stderr 'existing hook ran'
+
+exec bight uninstall
+cmp .git/hooks/post-checkout $WORK/existing-hook
+
+-- existing-hook --
+#!/bin/sh
+echo "existing hook ran" >&2
+exec true
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

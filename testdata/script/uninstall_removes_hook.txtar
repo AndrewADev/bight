@@ -1,0 +1,24 @@
+# bight uninstall deletes a hook that holds nothing but bight's block.
+exec git init repo
+cd repo
+exec bight install
+exists .git/hooks/post-checkout
+
+exec bight uninstall
+stdout 'bight: hook removed'
+! exists .git/hooks/post-checkout
+
+exec bight doctor
+stdout 'hook: not installed'
+
+exec bight uninstall
+stdout 'bight: hook not installed, ignoring'
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

@@ -1,0 +1,26 @@
+# A failing bight does not fail the checkout or stop the rest of the hook.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+cp $WORK/existing-hook .git/hooks/post-checkout
+exec bight install
+cp $WORK/broken-config .bight.yml
+
+exec git checkout -b other
+stderr 'Error: '
+stderr 'existing hook ran'
+! exists .env
+
+-- existing-hook --
+#!/bin/sh -e
+echo "existing hook ran" >&2
+-- broken-config --
+project: [unclosed
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

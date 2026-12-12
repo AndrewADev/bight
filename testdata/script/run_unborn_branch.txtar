@@ -1,0 +1,19 @@
+# bight run and bight doctor read the branch of a repository with no commits.
+exec git init repo
+cd repo
+exec git symbolic-ref HEAD refs/heads/trunk
+
+exec bight run
+grep '^DB_NAME="app_trunk"$' .env
+
+exec bight doctor
+stdout 'template: "app_trunk" for branch "trunk"'
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

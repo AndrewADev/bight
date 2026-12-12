@@ -1,0 +1,26 @@
+# A deterministic var holds the same value on every checkout of a branch and
+# a different value on another branch.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec bight install
+
+exec git checkout -b feat-a
+grep '^DB_KEY="[0-9a-f]+"$' .env
+cp .env $WORK/env.feat-a
+
+exec git checkout -b feat-b
+grep '^DB_KEY="[0-9a-f]+"$' .env
+! cmp .env $WORK/env.feat-a
+
+exec git checkout feat-a
+cmp .env $WORK/env.feat-a
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_KEY
+        strategy: deterministic
+        on: checkout

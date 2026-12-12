@@ -1,0 +1,28 @@
+# In a bare repository with linked worktrees, bight install writes the hook
+# into the bare repository and a checkout in a worktree fires it.
+exec git init seed
+exec git -C seed add .bight.yml
+exec git -C seed commit -m init
+exec git clone --bare seed store.git
+exec git --git-dir=store.git worktree add -b feat-wt $WORK/wt
+cd wt
+
+exec bight install
+exists $WORK/store.git/hooks/post-checkout
+exec bight doctor
+stdout 'hook: installed'
+
+exec git checkout -b other
+stderr 'bight: \.env → DB_NAME='
+
+exec bight uninstall
+! exists $WORK/store.git/hooks/post-checkout
+
+-- seed/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

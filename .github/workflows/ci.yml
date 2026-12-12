@@ -25,6 +25,8 @@ jobs:
         run: go vet ./...
 
       - name: Test
+        env:
+          BIGHT_TEST_REQUIRE_GIT: "1"
         run: go test ./...
 
       - name: Build

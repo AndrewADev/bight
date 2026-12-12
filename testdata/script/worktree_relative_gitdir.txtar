@@ -1,0 +1,24 @@
+# A linked worktree whose .git file holds a relative gitdir
+# (worktree.useRelativePaths) resolves to the main repository.
+[!git:2.48] skip 'worktree.useRelativePaths needs git 2.48'
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec git config worktree.useRelativePaths true
+exec git worktree add -b feat-rel ../wt
+grep '^gitdir: \.\./repo/\.git/worktrees/wt$' ../wt/.git
+
+cd ../wt
+exec bight install
+exists ../repo/.git/hooks/post-checkout
+exec bight doctor
+stdout 'hook: installed'
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

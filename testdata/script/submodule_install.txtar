@@ -1,0 +1,31 @@
+# bight install inside a submodule writes the hook into the submodule's git
+# directory under the superproject's .git/modules.
+exec git init lib
+exec git -C lib add .bight.yml
+exec git -C lib commit -m init
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec git -c protocol.file.allow=always submodule add ../lib lib
+cd lib
+
+exec bight install
+exists ../.git/modules/lib/hooks/post-checkout
+! exists ../.git/hooks/post-checkout
+exec bight doctor
+stdout 'hook: installed'
+
+exec git checkout -b other
+stderr 'bight: \.env → DB_NAME='
+
+exec bight uninstall
+! exists ../.git/modules/lib/hooks/post-checkout
+
+-- lib/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

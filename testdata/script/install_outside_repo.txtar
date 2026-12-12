@@ -1,0 +1,11 @@
+# Outside a repository bight install and bight uninstall fail, and bight
+# doctor reports the missing repository.
+[temp-in-repo] skip 'the temp directory is inside a git repository'
+! exec bight install
+stderr '\.git not found'
+
+! exec bight uninstall
+stderr '\.git not found'
+
+! exec bight doctor
+stdout 'git repo: \.git/hooks/ not found'

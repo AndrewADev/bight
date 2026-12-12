@@ -1,0 +1,28 @@
+# git worktree add --detach creates no .env; the first branch checkout in
+# the worktree copies the seed and renders the vars.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec bight install
+
+exec git worktree add --detach ../wt
+stderr 'bight: detached HEAD; leaving env files unchanged'
+! exists ../wt/.env
+
+cd ../wt
+exec git checkout -b feat-wt
+grep '^DB_NAME="app_feat-wt"$' .env
+grep '^API_URL="http://localhost:3000"$' .env
+
+-- repo/.env.seed --
+DB_NAME=app_seed
+API_URL=http://localhost:3000
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    copy: .env.seed
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

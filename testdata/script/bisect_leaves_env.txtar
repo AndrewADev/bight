@@ -1,0 +1,25 @@
+# The detached checkouts of git bisect leave .env unchanged.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m one
+exec git commit --allow-empty -m two
+exec git commit --allow-empty -m three
+exec bight install
+exec git checkout -b feat-login
+cp .env $WORK/env.before
+
+exec git bisect start HEAD HEAD~2
+stderr 'bight: detached HEAD; leaving env files unchanged'
+cmp .env $WORK/env.before
+
+exec git bisect reset
+cmp .env $WORK/env.before
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout
