@@ -27,7 +27,9 @@ jobs:
       - name: Test
         env:
           BIGHT_TEST_REQUIRE_GIT: "1"
-        run: go test ./...
+        run: |
+          git --version
+          go test ./...
 
       - name: Build
         run: go build ./...
@@ -47,6 +49,39 @@ jobs:
 
       - name: Site builds
         run: tools/build-site.sh dist/site
+
+  scenarios:
+    name: Scenarios (git ${{ matrix.git }}, ${{ matrix.image }})
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.optional == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # git:      label for the job name; the log prints the exact version.
+        # image:    container whose distribution git package runs the suite.
+        # optional: a failure does not fail the workflow.
+        include:
+          - git: "2.17"
+            image: ubuntu:18.04
+            optional: true
+          - git: "2.34"
+            image: ubuntu:22.04
+          - git: "2.43"
+            image: ubuntu:24.04
+          - git: latest
+            image: alpine:edge
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Scenarios in ${{ matrix.image }}
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: tools/scenario-container.sh "$IMAGE"
 
   commits:
     name: Commit messages
