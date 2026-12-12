@@ -73,8 +73,9 @@ tasks:
     cmds:
       - |
         set -euo pipefail
-        echo "Dispatching preview workflow for PR {{.PR}}..."
-        gh workflow run preview.yml -f pr={{.PR}}
+        title=$(gh pr view {{.PR}} --json title -q .title)
+        echo "Dispatching preview workflow for PR {{.PR}}: ${title}"
+        gh workflow run preview.yml -f pr={{.PR}} -f title="$title"
         echo ""
         echo "Watch progress with:  gh run list --workflow=preview.yml --limit 5"
         echo "Then fetch the binary: task preview-fetch -- {{.PR}}"
