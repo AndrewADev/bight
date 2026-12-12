@@ -32,7 +32,7 @@ conform enforce --commit-msg-file .git/COMMIT_EDITMSG
 
 ## Scenario tests
 
-`scenario_test.go` runs the scripts in `testdata/script/` against the `git` binary on `PATH`. Each script is a [`testscript`](https://pkg.go.dev/github.com/rogpeppe/go-internal/testscript) file: commands at the top, fixture files below. `bight` is available to scripts as a command, and the hook written by `bight install` calls that same build. Every script runs once per git profile, as `TestScenarios/<profile>/<script>`.
+`scenario_test.go` runs the scripts in `testdata/script/` against a `git` binary, by default the one on `PATH`. Each script is a [`testscript`](https://pkg.go.dev/github.com/rogpeppe/go-internal/testscript) file: commands at the top, fixture files below. `bight` is available to scripts as a command, and the hook written by `bight install` calls that same build. Every script runs once per git profile, as `TestScenarios/<profile>/<script>`.
 
 ```bash
 go test .                                                        # all scenarios
@@ -40,6 +40,33 @@ go test . -run 'TestScenarios/current/checkout_detached' -v      # one scenario,
 ```
 
 Each run gets its own work directory (`$WORK`) with `HOME` at `$WORK/home`. User and system git config are not read; `user.name` and `user.email` are fixed. Without `git` on `PATH` the suite is skipped; with `BIGHT_TEST_REQUIRE_GIT=1` (set in CI) it fails.
+
+### Git versions
+
+The suite runs the `git` found on `PATH`. `BIGHT_TEST_GIT` selects another binary, as a path or a command name; scripts keep calling `git`, which resolves to that binary. A set `GIT_EXEC_PATH` reaches the scripts, for a git build that runs outside its install prefix.
+
+```bash
+BIGHT_TEST_GIT=/usr/bin/git go test .            # Apple Git on macOS
+BIGHT_TEST_GIT=~/src/git/bin-wrappers/git go test .   # a git source tree after `make`
+tools/scenario-container.sh ubuntu:22.04         # the git package of a distribution image (needs Docker)
+```
+
+`tools/scenario-container.sh <image>` cross-compiles the test binary, installs `git` in the container with `apt-get`, `apk` or `dnf` and runs the binary there. Arguments after the image go to the test binary, for example `-test.run TestScenarios/current/checkout_detached -test.v`.
+
+Each run prints one line with the version and path of the git under test, such as `scenario tests: git version 2.34.1 (/usr/bin/git)`. `go test .` shows it with `-v` or on failure; `go test` without a package argument and the container script always show it.
+
+`minGitVersion` in `scenario_test.go` is the oldest release the suite accepts; an older git fails `TestScenarios`. Its zero value accepts every release.
+
+Git older than 2.31 does not read `GIT_CONFIG_COUNT`, so a profile with `config` entries is skipped there; the commit identity comes from `GIT_AUTHOR_*` and `GIT_COMMITTER_*`.
+
+In CI the `Scenarios` job of `.github/workflows/ci.yml` runs the suite once per entry of its `matrix.include` list. To add a version, add an entry there:
+
+```yaml
+- git: "2.39"        # label in the job name
+  image: debian:12   # image whose git package has that version
+```
+
+`optional: true` keeps a failing entry from failing the workflow. The `Checks` job covers the runner's own git and prints its version in the `Test` step.
 
 ### Coverage
 
