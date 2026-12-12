@@ -1,0 +1,25 @@
+# A repository created with --separate-git-dir keeps its hooks in the
+# directory named by the .git file.
+exec git init --separate-git-dir=$WORK/store repo
+cd repo
+exec git commit --allow-empty -m init
+
+exec bight install
+exists $WORK/store/hooks/post-checkout
+exec bight doctor
+stdout 'hook: installed'
+
+exec git checkout -b other
+stderr 'bight: \.env → DB_NAME='
+
+exec bight uninstall
+! exists $WORK/store/hooks/post-checkout
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

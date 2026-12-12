@@ -1,0 +1,35 @@
+# bight install and bight uninstall run from a subdirectory of a linked
+# worktree act on the hooks directory of the main repository.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec git worktree add -b feat-wt ../wt
+mkdir $WORK/wt/sub/dir
+cd $WORK/wt/sub/dir
+
+exec bight install
+stdout 'bight: hook installed'
+exists $WORK/repo/.git/hooks/post-checkout
+! exists $WORK/repo/.git/worktrees/wt/hooks
+
+exec bight doctor
+stdout 'git repo detected'
+stdout 'hook: installed'
+
+cd $WORK/repo
+exec bight doctor
+stdout 'hook: installed'
+
+cd $WORK/wt/sub/dir
+exec bight uninstall
+stdout 'bight: hook removed'
+! exists $WORK/repo/.git/hooks/post-checkout
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

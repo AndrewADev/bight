@@ -1,0 +1,29 @@
+# bight run patches .env for the checked-out branch without the hook, from
+# any directory of the worktree; --dry-run prints the value and writes nothing.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec bight install
+
+exec git -c core.hooksPath=$devnull checkout -b feat-login
+! exists .env
+
+exec bight run --dry-run
+stdout 'DB_NAME=app_feat-login'
+! exists .env
+
+mkdir sub/dir
+cd sub/dir
+exec bight run
+stdout 'DB_NAME=app_feat-login'
+grep '^DB_NAME="app_feat-login"$' $WORK/repo/.env
+! exists .env
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

@@ -1,0 +1,32 @@
+# A detached checkout leaves .env unchanged and prints a notice; bight run
+# refuses and bight doctor warns.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec bight install
+exec git checkout -b feat-login
+grep '^DB_NAME="app_feat-login"$' .env
+cp .env $WORK/env.before
+
+exec git checkout --detach
+stderr 'bight: detached HEAD; leaving env files unchanged'
+cmp .env $WORK/env.before
+
+! exec bight run
+stderr 'HEAD is detached; check out a branch before running bight'
+cmp .env $WORK/env.before
+
+exec bight doctor
+stdout 'HEAD: detached'
+
+exec git checkout -b feat-next
+grep '^DB_NAME="app_feat-next"$' .env
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

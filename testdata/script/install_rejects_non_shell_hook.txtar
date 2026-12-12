@@ -1,0 +1,24 @@
+# bight install leaves a post-checkout hook written for another interpreter
+# unchanged and fails.
+exec git init repo
+cd repo
+cp $WORK/python-hook .git/hooks/post-checkout
+
+! exec bight install
+stderr 'not a POSIX shell'
+cmp .git/hooks/post-checkout $WORK/python-hook
+
+exec bight doctor
+stdout 'hook: not installed'
+
+-- python-hook --
+#!/usr/bin/env python3
+print("existing hook ran")
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

@@ -1,0 +1,28 @@
+# A rebase ends with .env holding the values from before the rebase.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec bight install
+
+exec git checkout -b base
+exec git checkout -b feat-login
+exec git commit --allow-empty -m 'feat work'
+exec git checkout base
+exec git commit --allow-empty -m 'base work'
+exec git checkout feat-login
+grep '^DB_NAME="app_feat-login"$' .env
+cp .env $WORK/env.before
+
+exec git rebase base
+exec git symbolic-ref --short HEAD
+stdout '^feat-login$'
+cmp .env $WORK/env.before
+
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

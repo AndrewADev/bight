@@ -1,0 +1,34 @@
+# A file checkout (git checkout -- <file>) fires post-checkout and leaves
+# .env unchanged.
+exec git init repo
+cd repo
+exec git add notes.txt
+exec git commit -m init
+exec bight install
+append .git/hooks/post-checkout $WORK/hook-trace
+cp .env $WORK/env.before
+
+cp $WORK/notes.edited notes.txt
+exec git checkout -- notes.txt
+stderr 'post-checkout flag=0'
+! stderr 'bight'
+grep '^original$' notes.txt
+cmp .env $WORK/env.before
+
+-- hook-trace --
+echo "post-checkout flag=$3" >&2
+-- notes.edited --
+edited
+-- repo/notes.txt --
+original
+-- repo/.env --
+DB_NAME=stale
+OTHER=kept
+-- repo/.bight.yml --
+project: app
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout

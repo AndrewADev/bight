@@ -1,0 +1,33 @@
+# A branch checkout renders a template var from the branch name.
+exec git init repo
+cd repo
+exec git commit --allow-empty -m init
+exec bight install
+
+exec git checkout -b feat-login
+stderr 'bight: \.env → DB_NAME=app_feat_login'
+grep '^DB_NAME="app_feat_login"$' .env
+grep '^OTHER="kept"$' .env
+
+exec git switch -c feat/Sign-Up
+grep '^DB_NAME="app_feat_sign_up"$' .env
+
+exec git checkout feat-login
+grep '^DB_NAME="app_feat_login"$' .env
+
+exec bight doctor
+stdout 'template: "app_feat_login" for branch "feat-login"'
+
+-- repo/.env --
+DB_NAME=stale
+OTHER=kept
+-- repo/.bight.yml --
+project: app
+defaults:
+  branch_template: "{{.Project}}_{{.Branch | slug}}"
+env_files:
+  - path: .env
+    vars:
+      - name: DB_NAME
+        strategy: template
+        on: checkout
