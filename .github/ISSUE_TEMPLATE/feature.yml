@@ -1,0 +1,55 @@
+name: Feature request
+description: A new capability or a change to existing behavior.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Anonymize everything you paste.** Issues are public and may be read by automated tools. Replace project names, branch names, hostnames, paths, database names and any secrets with neutral stand-ins (`myapp`, `feat/x`, `db_example`) before submitting.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: The situation where bight falls short today. Describe the workflow and what you have to do by hand.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: What bight should do, from the user's point of view. E.g. which commands, flags, output and resulting `.env` values would be helpful?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Config file (`.bight.yml`)
+        - Commands and output
+        - Installation and setup
+        - Documentation
+        - Something else / not sure
+
+  - type: textarea
+    id: config
+    attributes:
+      label: Example config
+      description: The anonymized `.bight.yml` you would like to be able to write, if the request touches config.
+      render: yaml
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+      description: What you do today, and other designs you considered.
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Related issues, other tools that do this, or constraints such as platform, worktrees or other hook managers. Anonymize names and paths.
